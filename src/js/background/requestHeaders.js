@@ -218,8 +218,10 @@ const requestHeaders = {
   },
 
   _handleRequest(details) {
-    // Requests with no tab (background network activity) have no container.
-    if (typeof details.tabId !== "number" || details.tabId < 0) {
+    // Workers can have a container without a tab. Keep unrelated browser and
+    // extension background traffic alone, but honor explicit container metadata.
+    const hasTab = typeof details.tabId === "number" && details.tabId >= 0;
+    if (!hasTab && !HSH.isHighlightable(details.cookieStoreId)) {
       return {};
     }
     if (!this._isSupportedScheme(details.url || "")) {

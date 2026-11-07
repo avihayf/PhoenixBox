@@ -43,7 +43,7 @@ Install the signed build from **Firefox Add-ons (AMO)**, where Mozilla signs the
 ### Firefox Add-ons (recommended)
 
 1. **Open the listing**
-   - Go to [PhoenixBox on addons.mozilla.org](https://addons.mozilla.org/firefox/addon/phoenix-box/), or search "PhoenixBox" on [addons.mozilla.org](https://addons.mozilla.org).
+   - Go to [PhoenixBox on addons.mozilla.org](https://addons.mozilla.org/firefox/addon/phoenixbox/), or search "PhoenixBox" on [addons.mozilla.org](https://addons.mozilla.org).
 2. **Install**
    - Click **Add to Firefox**, then **Add** when prompted.
 3. **Verify**
@@ -92,7 +92,7 @@ The `.xpi` attached to GitHub Releases is unsigned, so it only installs permanen
 3. Download the `.xpi` from the [Releases page](https://github.com/avihayf/PhoenixBox/releases).
 4. Drag the `.xpi` into the browser (or **File → Open File**), then click **Add**.
 
-On standard Firefox, use the signed [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/phoenix-box/) build instead.
+On standard Firefox, use the signed [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/phoenixbox/) build instead.
 
 ### Development Mode with Auto-reload
 
@@ -179,8 +179,8 @@ npm run package
 
 1. **Download the JAR**
    ```
-   Go to: https://github.com/avihayf/PhoenixBox-Highlighter/releases/latest
-   Download: PhoenixBoxHighlighter.jar (v2.0.0 or later)
+   Go to: https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0
+   Download: PhoenixBoxHighlighter.jar (v2.1.0)
    ```
 
 2. **Install in Burp Suite**
@@ -193,12 +193,12 @@ npm run package
 
 3. **Verify Installation**
    - Check Extensions list
-   - "PhoenixBox Highlighter v2.0.0" should appear with checkmark
+   - "PhoenixBox Highlighter v2.1.0" should appear with checkmark
    - Burp has a new **PhoenixBox** tab
 
 4. **Turn on the Highlighter and pair in Firefox**
    - Select the **Burp Suite** proxy preset in PhoenixBox, then turn on the **Highlighter** tile
-   - Burp asks whether to pair PhoenixBox: click **Allow**. No copy-paste; it asks once per Firefox profile
+   - Burp asks whether to pair PhoenixBox: click **Allow**. It asks once per Firefox profile. Firefox and Burp must run on the same machine; for a LAN proxy preset, paste the manual loopback pairing string from Burp’s PhoenixBox tab into PhoenixBox
    - Every container with an open tab now gets its own Burp listener
 
 ### Requirements
@@ -219,7 +219,7 @@ See [BURP_SUITE_SETUP.md](BURP_SUITE_SETUP.md) for detailed setup.
 
 **Solutions**:
 1. Make sure you're on Firefox 142.0 or later (`about:support` shows your version)
-2. Install from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/phoenix-box/) or use the signed `PhoenixBox.xpi` from [Releases](https://github.com/avihayf/PhoenixBox/releases) — don't sideload an unsigned `dist/` build
+2. Install from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/phoenixbox/) or use the signed `PhoenixBox.xpi` from [Releases](https://github.com/avihayf/PhoenixBox/releases) — don't sideload an unsigned `dist/` build
 3. Download the file again (it may have been corrupted during download)
 
 ---

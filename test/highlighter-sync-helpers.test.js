@@ -93,6 +93,10 @@ describe("highlighterSyncHelpers", () => {
   });
 
   describe("burpPresetFrom", () => {
+    it("keeps the saved IPv6 Burp endpoint for discovery", () => {
+      expect(burpPresetFrom([{ id: "burp-suite", scheme: "http", host: "::1", port: 8080 }]))
+        .to.deep.equal({ host: "::1", port: 8080 });
+    });
     it("uses the Burp Suite preset as the user saved it", () => {
       expect(burpPresetFrom([
         { id: "custom-1", scheme: "http", host: "10.0.0.1", port: 3128 },
@@ -321,6 +325,9 @@ describe("highlighterSyncHelpers", () => {
 
   // The routing table in the design spec, row by row.
   describe("routing", () => {
+    it("matches an IPv6 proxy to its saved Burp endpoint", () => {
+      expect(isBurpRoute({ type: "http", host: "::1", port: 8080 }, { host: "::1", port: 8080 })).to.equal(true);
+    });
     const burpProxy = { type: "http", host: "127.0.0.1", port: 8080 };
 
     it("treats only an HTTP(S) proxy at the Burp preset as a Burp route", () => {

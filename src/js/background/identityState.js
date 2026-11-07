@@ -192,7 +192,11 @@ window.identityState = {
   },
 
   async addUUID(cookieStoreId) {
-    await this.storageArea.get(cookieStoreId);
+    const existing = await this.lookupMACaddonUUID(cookieStoreId);
+    if (existing) return existing;
+    // Creation backup and an immediate site assignment may race. Initialize
+    // through the existing per-container queue so both publish the same UUID.
+    return this.withContainerState(cookieStoreId, (state) => state ? state.macAddonUUID : false);
   },
 
   // Both lookups used to read the whole of storage.local — every container's

@@ -153,7 +153,7 @@
     if (!preset) return { ...DEFAULT_BURP_PRESET };
 
     const scheme = String(preset.scheme || "").toLowerCase();
-    const parsed = parseAddress(`${preset.host}:${preset.port}`);
+    const parsed = typeof preset.host === "string" ? parseAddress(formatAddress(preset)) : null;
     if ((scheme !== "http" && scheme !== "https") || !parsed) return { ...DEFAULT_BURP_PRESET };
     return parsed;
   }
@@ -412,7 +412,7 @@
   function isBurpRoute(proxy, burpPreset) {
     if (!proxy || Array.isArray(proxy) || !burpPreset) return false;
     if (proxy.type !== "http" && proxy.type !== "https") return false;
-    const endpoint = parseAddress(`${proxy.host}:${proxy.port}`);
+    const endpoint = typeof proxy.host === "string" ? parseAddress(formatAddress(proxy)) : null;
     return !!endpoint && endpoint.host === burpPreset.host && endpoint.port === burpPreset.port;
   }
 

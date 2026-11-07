@@ -19,13 +19,9 @@ export const CONNECT_REQUEST_KEY = "highlighterConnectRequest";
 /** Set by Unpair, cleared by Connect: stops PhoenixBox pairing again on its own. */
 export const AUTO_PAIR_PAUSED_KEY = "highlighterAutoPairPaused";
 
-/**
- * Downloads the Highlighter JAR itself from its newest GitHub release (v2.0.0
- * when 3.1.0 shipped). Every release must keep the asset name
- * PhoenixBoxHighlighter.jar, or this link 404s.
- */
+/** The published companion release verified for PhoenixBox 3.1.1. */
 export const HIGHLIGHTER_DOWNLOAD_URL =
-  "https://github.com/avihayf/PhoenixBox-Highlighter/releases/latest/download/PhoenixBoxHighlighter.jar";
+  "https://github.com/avihayf/PhoenixBox-Highlighter/releases/download/v2.1.0/PhoenixBoxHighlighter-2.1.0.jar";
 
 export interface HighlighterPairing {
   host: string;

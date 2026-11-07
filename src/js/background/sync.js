@@ -204,7 +204,7 @@ const sync = {
         for (const identity of identities) {
           delete identity.colorCode;
           delete identity.iconUrl;
-          identity.macAddonUUID = await identityState.lookupMACaddonUUID(identity.cookieStoreId);
+          identity.macAddonUUID = await identityState.addUUID(identity.cookieStoreId);
           if(identity.macAddonUUID) {
             const storageKey = "identity@@_" + identity.macAddonUUID;
             await sync.storageArea.set({ [storageKey]: identity });

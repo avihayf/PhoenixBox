@@ -20,7 +20,7 @@ Pairing is automatic: PhoenixBox finds the v2 Highlighter and asks, and you clic
 
 ### 1. Load the Burp extension
 
-1. Download the JAR from the [PhoenixBox-Highlighter releases page](https://github.com/avihayf/PhoenixBox-Highlighter/releases/latest).
+1. Download the JAR from the [PhoenixBox-Highlighter v2.1.0 release](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0).
 2. In Burp, open **Extensions** → **Installed** → **Add**.
 3. Set **Extension type** to **Java**, choose the JAR, and click **Next**.
 4. Burp now has a **PhoenixBox** tab.
@@ -30,11 +30,11 @@ Pairing is automatic: PhoenixBox finds the v2 Highlighter and asks, and you clic
 1. Select the **Burp Suite** proxy preset in PhoenixBox.
 2. Turn on the **Highlighter** tile in the Burp / Proxy section. Its gear opens the pairing window.
 3. PhoenixBox finds the Highlighter on your Burp host and asks to pair. Open Burp's **PhoenixBox** tab: the request is at the top, with the requesting extension's origin. Click **Allow**.
-4. The pairing window says *Connected to Highlighter v2.0.0*, with one listener per open container.
+4. The pairing window says *Connected to Highlighter v2.1.0*, with one listener per open container.
 
 Only one PhoenixBox is paired at a time: allowing a new one, such as another Firefox profile, replaces the previous pairing. Burp's **PhoenixBox** tab shows who is paired, with **Unpair**. Unpairing there makes PhoenixBox fall back to the legacy mode and ask again. **Unpair** in PhoenixBox's Highlighter window stops it asking until you press **Connect**.
 
-If PhoenixBox can't find Burp (for example Burp's proxy isn't the Burp Suite preset), use the fallback: copy the **manual pairing string** from Burp's **PhoenixBox** tab into **Highlighter → Pair manually**.
+Highlighter 2.1.0 keeps its HTTP control endpoint on loopback; direct pairing requires Firefox and Burp on the same machine. If PhoenixBox can't find Burp (for example the proxy preset uses a LAN address), use the fallback: copy the **manual pairing string** from Burp's **PhoenixBox** tab into **Highlighter → Pair manually**.
 
 Burp's **PhoenixBox** tab lists each open container and its listener. A container's listener opens with its first tab and closes 15 seconds after its last one. Turning the Highlighter off closes them all at once.
 

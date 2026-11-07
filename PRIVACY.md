@@ -1,6 +1,6 @@
 # Privacy Policy for PhoenixBox
 
-**Last Updated:** 2026-09-24 (v3.1.0)
+**Last Updated:** 2026-11-07 (v3.1.1)
 
 ## Overview
 
@@ -70,7 +70,7 @@ The extension may make the following external connections:
 
 This is the only connection PhoenixBox makes to a service on the internet. It is explicitly allowed in the Content Security Policy and can be avoided by not using the User-Agent override feature.
 
-2. **Phoenix Highlighter (Burp Suite)**: when you turn Burp highlighting on, or press Connect, PhoenixBox looks for the Highlighter extension on your Burp proxy's host, over HTTP on ports 8079–8099, and asks to pair. Once you approve it in Burp, PhoenixBox sends it the list of containers that have open tabs (container ID, name and colour). This goes only to your own Burp, normally on `127.0.0.1`, and nowhere else. The Content Security Policy allows only the Highlighter's control ports (8079–8099).
+2. **Phoenix Highlighter (Burp Suite)**: when you turn Burp highlighting on, or press Connect, PhoenixBox looks for the Highlighter extension on your Burp proxy's host, over HTTP on ports 8079–8099, and asks to pair. Once you approve it in Burp, PhoenixBox sends it the list of containers that have open tabs (container ID, name and colour). This goes only to your own Burp, normally on `127.0.0.1`, and nowhere else. Highlighter 2.1.0 accepts control connections only on loopback, so direct pairing requires Firefox and Burp on the same machine; when a proxy preset uses a LAN address, use Burp’s manual loopback pairing string. The Content Security Policy allows only the Highlighter's control ports (8079–8099).
 
 3. **Optional Firefox Sync**: If you explicitly enable sync, PhoenixBox stores supported configuration data in `browser.storage.sync`, which is tied to your Mozilla account. Passwords are not synced, and proxy authentication passwords are never written to extension storage.
 

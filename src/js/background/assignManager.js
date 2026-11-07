@@ -146,7 +146,7 @@ window.assignManager = {
         });
       }
       data.identityMacAddonUUID =
-        await identityState.lookupMACaddonUUID(data.userContextId);
+        await identityState.addUUID(backgroundLogic.cookieStoreId(data.userContextId));
       if (!data.hostname && !this.isSiteStoreKey(pageUrlorUrlKey)) {
         try {
           const parsed = new window.URL(pageUrlorUrlKey);
@@ -290,14 +290,15 @@ window.assignManager = {
   },
 
   async handleProxifiedRequest(requestInfo) {
+    // `direct` inherits Firefox's own proxy. A null result bypasses it too,
+    // keeping control requests and credentials out of the user's proxy history.
+    if (PhoenixBoxReviewHelpers.isOwnExtensionRequest(requestInfo, browser.runtime.getURL(""))) {
+      return null;
+    }
+
     // Runs for every request of every type. When no proxy of either kind is
     // configured, answer without touching tabs or storage.
     if (!this.globalProxy.enabled && proxifiedContainers.hasAnyCached() === false) {
-      return { type: "direct" };
-    }
-
-    // The extension's own requests are not browsing traffic to intercept.
-    if (PhoenixBoxReviewHelpers.isOwnExtensionRequest(requestInfo, browser.runtime.getURL(""))) {
       return { type: "direct" };
     }
 
@@ -310,6 +311,7 @@ window.assignManager = {
     // 1) Container-specific proxy has priority (existing behavior).
     const result = await proxifiedContainers.retrieve(cookieStoreId);
     if (result && result.proxy) {
+      if (result.proxy.type === "direct") return null;
       // proxyDNS only applies to SOCKS proxies.  Respect the stored
       // preference (set via Advanced Proxy Settings); default to true
       // only when no explicit value was saved.
@@ -348,7 +350,9 @@ window.assignManager = {
       return highlighterSync.route(cookieStoreId, proxy);
     }
 
-    return { type: "direct" };
+    // Routing is active, but this container is excluded. Unlike `direct`,
+    // null also bypasses a proxy configured in Firefox's own settings.
+    return null;
   },
 
   // Before a request is handled by the browser we decide if we should
@@ -989,25 +993,22 @@ window.assignManager = {
     const collected = new Map();
     const collect = (cookies) => {
       for (const cookie of cookies || []) {
-        // domain + path + name identifies a cookie within a store.
-        collected.set(`${cookie.domain}|${cookie.path}|${cookie.name}`, cookie);
+        const domain = cookie.domain.replace(/^\./, "").toLowerCase();
+        const related = domain === bareHostname || domain.endsWith(`.${bareHostname}`) ||
+          (cookie.domain.startsWith(".") && bareHostname.endsWith(`.${domain}`));
+        if (!related) continue;
+        // The same domain/path/name can exist in several independent partitions.
+        const key = JSON.stringify([cookie.domain, cookie.path, cookie.name, cookie.firstPartyDomain, cookie.partitionKey]);
+        collected.set(key, cookie);
       }
     };
 
-    // `domain` covers the host and its subdomains; the `url` query additionally
-    // returns parent-domain cookies that apply to the host.
-    const queries = [
-      { domain: bareHostname, storeId: cookieStoreId, firstPartyDomain: null },
-      { url: `https://${bareHostname}/`, storeId: cookieStoreId, firstPartyDomain: null },
-      { url: `http://${bareHostname}/`, storeId: cookieStoreId, firstPartyDomain: null },
-    ];
-
-    for (const query of queries) {
-      try {
-        collect(await browser.cookies.getAll(query));
-      } catch (e) {
-        LOG.warn("resetCookiesForSite: cookie lookup failed", query, e);
-      }
+    // A root-URL query misses parent-domain cookies scoped to /admin, etc.
+    // Enumerate this store across paths and partitions, then filter by domain.
+    try {
+      collect(await browser.cookies.getAll({ storeId: cookieStoreId, firstPartyDomain: null, partitionKey: {} }));
+    } catch (e) {
+      LOG.warn("resetCookiesForSite: cookie lookup failed", bareHostname, e);
     }
 
     await Promise.all(

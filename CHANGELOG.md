@@ -2,6 +2,16 @@
 
 All notable changes to PhoenixBox are recorded here.
 
+## 3.1.1 — 2026-11-07
+
+- Reset site cookies across cookie paths and storage partitions within the selected container, including applicable parent-domain cookies.
+- Keep deliberate direct routes direct when a native Firefox proxy is configured; preserve native proxy settings while PhoenixBox proxying is inactive.
+- Apply container User-Agent overrides and legacy highlighting to container requests without a tab, including service workers.
+- Initialize stable container IDs immediately so new site assignments are included in Firefox Sync backups.
+- Recognize IPv6 Burp presets when selecting the paired container listener.
+- Package matching AMO sources from the working tree, including current fixes, with reproducible build instructions.
+- Correct the Mozilla Add-ons listing links. The Download button now points to published [Highlighter 2.1.0](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0), which adds WebSocket message highlighting and secures the control endpoint with loopback-only binding and bounded connections.
+
 ## 3.1.0
 
 ### Burp Suite integration
