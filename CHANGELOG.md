@@ -2,6 +2,12 @@
 
 All notable changes to PhoenixBox are recorded here.
 
+## 4.0.0 (unreleased)
+
+- Restrict discovery, pairing and sync to loopback ports 8079–8099 and reject redirects. Proxy listeners can still use configured LAN addresses.
+- Burp highlighting now requires pairing. PhoenixBox identifies containers through dedicated proxy listeners and never adds container headers, even while disconnected. Existing proxy rules and User-Agent overrides continue to work independently.
+- Upgrade both extensions before pairing again. PhoenixBox 4.0.0 and later require [PhoenixBox – Firefox Container Proxy Integration 3.0.0](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v3.0.0) or later. Protocol 2 requires a new pairing. For manual pairing, copy a fresh `phx2:` string from Burp.
+
 ## 3.1.1 — 2026-11-07
 
 - Reset site cookies across cookie paths and storage partitions within the selected container, including applicable parent-domain cookies.

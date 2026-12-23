@@ -5,7 +5,7 @@
 /**
  * Pure decision logic for Burp highlighting by listener.
  *
- * While the Highlighter is on, each container with an open tab gets its own
+ * While the Highlighter is on and paired, each container with an open tab gets its own
  * Burp proxy listener, opened by the PhoenixBox Highlighter JAR. Traffic from that container is
  * routed to its listener, so Burp knows the container from the port a request
  * arrives on. Nothing is ever added to the request itself.
@@ -24,7 +24,7 @@
     root.PhoenixBoxHighlighterSyncHelpers = api;
   }
 })(typeof globalThis !== "undefined" ? globalThis : this, function() {
-  const PROTOCOL = 1;
+  const PROTOCOL = 2;
 
   // Keep in sync with src/popup-ui/lib/highlighterSettings.ts.
   // The Highlighter tile's on/off switch.
@@ -85,12 +85,21 @@
     purple: "magenta",
   };
 
-  /**
-   * Stands for "the same host as the Burp preset": the JAR says this when its
-   * control server listens on every interface and cannot know which IP
-   * Firefox uses to reach it.
-   */
-  const ANY_HOST = "0.0.0.0";
+  // Accept canonical IPv4 octets only. URL parsers can reinterpret short or octal forms.
+  function loopbackHost(host) {
+    if (typeof host !== "string") return null;
+    if (host.toLowerCase() === "localhost") return "127.0.0.1";
+    if (host === "::1" || /^(?:0{1,4}:){7}0{0,3}1$/.test(host)) return "::1";
+    const parts = host.split(".");
+    if (parts.length !== 4 || parts[0] !== "127") return null;
+    return parts.every((part) => /^(?:0|[1-9]\d{0,2})$/.test(part) && Number(part) <= 255) ? host : null;
+  }
+
+  function controlAddress(host, port) {
+    const local = loopbackHost(host);
+    if (!local || !Number.isInteger(port) || port < CONTROL_PORT_FIRST || port > CONTROL_PORT_LAST) return null;
+    return { host: local, port };
+  }
 
   /**
    * Parses "host:port" or "[ipv6]:port". Returns null for anything else,
@@ -116,29 +125,28 @@
 
   /**
    * Parses the pairing string shown in Burp's PhoenixBox tab:
-   * "phx1:<host>:<port>:<token>". Whitespace around it (from copying) is ignored.
+   * "phx2:<host>:<port>:<token>". Whitespace around it (from copying) is ignored.
    *
-   * @returns {{host: string, port: number, token: string}|null}
+   * @returns {{protocol: number, host: string, port: number, token: string}|null}
    */
   function parsePairingString(value) {
     if (typeof value !== "string") return null;
     const trimmed = value.trim();
-    if (!trimmed.startsWith("phx1:")) return null;
+    if (!trimmed.startsWith("phx2:")) return null;
 
     const lastColon = trimmed.lastIndexOf(":");
     const token = trimmed.slice(lastColon + 1);
     if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
 
-    const address = parseAddress(trimmed.slice("phx1:".length, lastColon));
-    if (!address) return null;
-    return { host: address.host, port: address.port, token };
+    const address = parseAddress(trimmed.slice("phx2:".length, lastColon));
+    const local = controlAddress(address?.host, address?.port);
+    return local ? { protocol: PROTOCOL, ...local, token } : null;
   }
 
-  /** Where to reach the JAR's control server. */
-  function controlEndpoint(pairing, burpPreset) {
-    if (!pairing) return null;
-    const host = pairing.host === ANY_HOST && burpPreset ? burpPreset.host : pairing.host;
-    return formatAddress({ host, port: pairing.port });
+  /** Validate again at the network boundary, including for saved pairings. */
+  function controlEndpoint(target) {
+    const address = controlAddress(target?.host, target?.port);
+    return address ? formatAddress(address) : null;
   }
 
   /**
@@ -285,6 +293,7 @@
    * empty name, so a deleted container's listener closes.
    *
    * @param {object} state
+   * @param {string} state.firefox PhoenixBox extension version
    * @param {{host: string, port: number}} state.burpPreset
    * @param {string[]} state.open the containers that should have a listener
    * @param {Map<string, {name?: string, color?: string}>} state.identities
@@ -314,9 +323,17 @@
 
     return {
       protocol: PROTOCOL,
+      firefox: state.firefox,
       preset: { host: state.burpPreset.host, port: state.burpPreset.port },
       containers,
     };
+  }
+
+  /** Require a stable 3.0.0+ companion and the listener-only protocol. */
+  function isCompatibleHighlighter(reply) {
+    if (reply?.protocol !== PROTOCOL || typeof reply.jar !== "string") return false;
+    const version = /^(0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/.exec(reply.jar);
+    return !!version && Number(version[1]) >= 3;
   }
 
   /**
@@ -324,13 +341,13 @@
    * address are returned: PhoenixBox must never route to a listener the JAR
    * has not confirmed is up.
    *
-   * @returns {{jar: string|null, addresses: Map<string, {host: string, port: number}>, errors: Object<string, string>}|null}
-   *   null when the reply is not a protocol-1 sync reply at all.
+   * @returns {{jar: string, addresses: Map<string, {host: string, port: number}>, errors: Object<string, string>}|null}
+   *   null for incompatible or malformed replies.
    */
   function parseSyncResponse(response) {
-    if (!response || typeof response !== "object" || response.protocol !== PROTOCOL) return null;
+    if (!isCompatibleHighlighter(response)) return null;
     const assignments = response.assignments;
-    if (!assignments || typeof assignments !== "object") return null;
+    if (!assignments || typeof assignments !== "object" || Array.isArray(assignments)) return null;
 
     const addresses = new Map();
     const errors = {};
@@ -348,7 +365,7 @@
         : "The Highlighter could not open a listener";
     }
 
-    return { jar: typeof response.jar === "string" ? response.jar.slice(0, 32) : null, addresses, errors };
+    return { jar: response.jar, addresses, errors };
   }
 
   function isValidClientId(value) {
@@ -362,10 +379,9 @@
     return ports;
   }
 
-  /** Whether a POST /v1/hello reply came from Phoenix Highlighter v2 (not something else on the port). */
+  /** Whether a POST /v1/hello reply uses the supported PhoenixBox protocol. */
   function isHighlighterHello(reply) {
-    return !!reply && typeof reply === "object" &&
-      reply.app === "phoenixbox-highlighter" && reply.protocol === PROTOCOL;
+    return reply?.app === "phoenixbox-highlighter" && isCompatibleHighlighter(reply);
   }
 
   /**
@@ -373,39 +389,20 @@
    *
    * @param {number} status HTTP status
    * @param {object|null} body parsed JSON, if any
-   * @returns {{state: "approved", token: string}|{state: "pending"|"denied"|"busy"|"error"}}
+   * @returns {{state: "approved", token: string}|{state: "pending"|"denied"|"busy"|"incompatible"|"error"}}
    */
   function parsePairReply(status, body) {
-    if (status === 200 && body && body.status === "approved" &&
+    if ((status === 200 || status === 202) && !isCompatibleHighlighter(body)) {
+      return { state: "incompatible" };
+    }
+    if (status === 200 && body.status === "approved" &&
         typeof body.token === "string" && /^[A-Za-z0-9_-]{16,128}$/.test(body.token)) {
       return { state: "approved", token: body.token };
     }
-    if (status === 202) return { state: "pending" };
+    if (status === 202 && body.status === "pending") return { state: "pending" };
     if (status === 403) return { state: "denied" };
     if (status === 429) return { state: "busy" };
     return { state: "error" };
-  }
-
-  /**
-   * The X-MAC-Container-Color value for a request, when the Highlighter is on
-   * but PhoenixBox is not paired with Highlighter v2: the old v1.x JAR
-   * highlights by this header, and an unpaired v2 does too. Null when off, when
-   * paired (v2 highlights by listener, and nothing is sent), outside a
-   * container, and off HTTP(S) proxies, where no Burp is there to strip it.
-   * The name is never sent: the published v1.x JARs do not strip it.
-   *
-   * @param {object} state
-   * @param {boolean} state.paired
-   * @param {boolean} state.enabled the Highlighter switch
-   * @param {string|undefined} state.cookieStoreId
-   * @param {string|undefined} state.firefoxColor the container's Firefox colour
-   * @param {object|null|undefined} state.proxyInfo `details.proxyInfo`
-   */
-  function legacyColorHeaderValue(state) {
-    if (!state || state.paired || !state.enabled || !isHighlightable(state.cookieStoreId)) return null;
-    const type = state.proxyInfo && state.proxyInfo.type;
-    if (type !== "http" && type !== "https") return null;
-    return COLOR_MAP[state.firefoxColor] || null;
   }
 
   /** Whether PhoenixBox chose to send this request to the Burp preset. */
@@ -447,7 +444,8 @@
     DEFAULT_BURP_PRESET,
     MAX_CONTAINER_NAME_LENGTH,
     COLOR_MAP,
-    ANY_HOST,
+    loopbackHost,
+    controlAddress,
     parseAddress,
     formatAddress,
     parsePairingString,
@@ -469,7 +467,6 @@
     controlPorts,
     isHighlighterHello,
     parsePairReply,
-    legacyColorHeaderValue,
     isBurpRoute,
     highlightedRoute,
   };

@@ -1,26 +1,22 @@
 # Burp Suite Integration Setup
 
-PhoenixBox colours your Burp Suite traffic by container, and notes which container each request came from. It works in one of two modes:
+PhoenixBox 4.0 requires pairing to label HTTP and WebSocket history. The Burp extension identifies each container by its dedicated proxy listener. PhoenixBox never adds container identification headers to requests.
 
-| | Paired with Phoenix Highlighter **v2.0.0+** | Not paired (Highlighter **v1.x**, or unpaired v2) |
-|---|---|---|
-| How Burp knows the container | the Burp listener the request arrives on (one per container with an open tab) | an `X-MAC-Container-Color` header PhoenixBox adds |
-| Requests modified | **no** | the colour header, which the Highlighter strips |
-| Burp shows | the container's colour, and its name in **Notes** | the container's colour only |
-| With no Highlighter loaded | — | **the colour header reaches the site** |
+Without pairing, traffic follows your normal proxy rules and automatic container labels are unavailable.
 
-Pairing is automatic: PhoenixBox finds the v2 Highlighter and asks, and you click **Allow** once in Burp.
+**Upgrading from a previous major version?** Update both extensions, then open the **Highlighter** settings and press **Connect**. Approve the new request in Burp. Protocol 2 requires a fresh pairing. For manual setup, copy a new string beginning with `phx2:`.
 
 ## Requirements
 
-- The PhoenixBox Burp extension, **Phoenix Highlighter v2.0.0 or later** for the paired mode. v1.x keeps working in the legacy colour-header mode.
+- **PhoenixBox 4.0.0 or later** in Firefox.
+- **PhoenixBox – Firefox Container Proxy Integration 3.0.0 or later** in Burp Suite.
 - Firefox traffic going through Burp, normally with PhoenixBox's **Burp Suite** proxy preset (`http://127.0.0.1:8080`).
 
 ## Setup
 
 ### 1. Load the Burp extension
 
-1. Download the JAR from the [PhoenixBox-Highlighter v2.1.0 release](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0).
+1. Download `PhoenixBoxHighlighter-3.0.0.jar` from the [3.0.0 release](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v3.0.0).
 2. In Burp, open **Extensions** → **Installed** → **Add**.
 3. Set **Extension type** to **Java**, choose the JAR, and click **Next**.
 4. Burp now has a **PhoenixBox** tab.
@@ -30,22 +26,22 @@ Pairing is automatic: PhoenixBox finds the v2 Highlighter and asks, and you clic
 1. Select the **Burp Suite** proxy preset in PhoenixBox.
 2. Turn on the **Highlighter** tile in the Burp / Proxy section. Its gear opens the pairing window.
 3. PhoenixBox finds the Highlighter on your Burp host and asks to pair. Open Burp's **PhoenixBox** tab: the request is at the top, with the requesting extension's origin. Click **Allow**.
-4. The pairing window says *Connected to Highlighter v2.1.0*, with one listener per open container.
+4. The pairing window says *Connected to Highlighter v3.0.0*, with one listener per open container.
 
-Only one PhoenixBox is paired at a time: allowing a new one, such as another Firefox profile, replaces the previous pairing. Burp's **PhoenixBox** tab shows who is paired, with **Unpair**. Unpairing there makes PhoenixBox fall back to the legacy mode and ask again. **Unpair** in PhoenixBox's Highlighter window stops it asking until you press **Connect**.
+Burp pairs with one Firefox profile at a time. Allowing a new profile replaces the previous pairing. **Unpair** in Burp stops highlighting and lets Firefox ask again. **Unpair** in Firefox pauses pairing until you press **Connect**.
 
-Highlighter 2.1.0 keeps its HTTP control endpoint on loopback; direct pairing requires Firefox and Burp on the same machine. If PhoenixBox can't find Burp (for example the proxy preset uses a LAN address), use the fallback: copy the **manual pairing string** from Burp's **PhoenixBox** tab into **Highlighter → Pair manually**.
+Run Firefox and Burp on the same machine. Discovery uses the Burp preset’s loopback address or `127.0.0.1` for a LAN preset. If discovery fails, copy a fresh **manual pairing string** (`phx2:<host>:<port>:<token>`) from Burp’s **PhoenixBox** tab into **Highlighter → Pair manually**. Control requests stay on loopback ports 8079–8099 and reject redirects. Use **Reset pairing code** in Burp to revoke a manual code or **Unpair** to revoke an automatic pairing. Either action generates a new manual code.
 
 Burp's **PhoenixBox** tab lists each open container and its listener. A container's listener opens with its first tab and closes 15 seconds after its last one. Turning the Highlighter off closes them all at once.
 
-Then browse in a container and open **Proxy** → **HTTP history**. Its requests are highlighted in the container's colour, and the **Notes** column shows the container name.
+Use **Promote** to select a container, browse in it and open **Proxy → HTTP history**. The **Notes** column shows the container name. Establish a new WebSocket connection to see its messages labelled in **Proxy → WebSockets history**.
 
 ## How It Works
 
 ```mermaid
 sequenceDiagram
     participant PB as PhoenixBox
-    participant Jar as Phoenix Highlighter<br/>(in Burp)
+    participant Jar as PhoenixBox<br/>(in Burp)
     participant Target as Target Server
 
     PB->>Jar: Open containers (pairing token)
@@ -58,7 +54,7 @@ sequenceDiagram
 
 - PhoenixBox re-sends the full list of open containers whenever it changes, and every 10 seconds.
 - **Why the 15-second grace:** each time the set of listeners changes, Burp recreates all of its listeners, your own included. Keeping a closed container's listener for 15 seconds means a quick reopen, or closing and reopening a window, doesn't make Burp do that twice. Opening many tabs at once (a restored session) changes the listeners in one go.
-- **Closing Firefox's last window** closes the container listeners 15 seconds later, leaving only your own (e.g. `127.0.0.1:8080`). If Firefox quits or crashes, Burp closes them after 30 seconds without a check-in, and goes back to legacy mode.
+- **Closing Firefox's last window** closes the container listeners 15 seconds later, leaving only your own (e.g. `127.0.0.1:8080`). If Firefox quits or crashes, Burp closes them after 30 seconds without a check-in.
 - After Burp or the Highlighter restarts, PhoenixBox reconnects within about 5 seconds. The listeners reappear on the same ports.
 - A container's very first request can arrive before Burp has opened its listener. PhoenixBox waits up to 1.5 seconds for it; after that, the request goes to the preset listener, not highlighted.
 - PhoenixBox routes a container to its listener only after Burp confirms the listener is up. Otherwise the container's traffic goes to the preset listener as usual, just not highlighted.
@@ -83,7 +79,7 @@ With the Highlighter on, open a container in PhoenixBox and enter an address und
 - Otherwise the Highlighter creates it. The IP must belong to the machine Burp runs on.
 - If the address can't be used, the container shows why and isn't routed there. A pin never silently falls back.
 
-**Burp on another machine:** use that machine's address in the **Burp Suite** preset (e.g. `http://192.168.10.2:8080`) and in Burp's own proxy listener. The Highlighter's control server listens on the same IP as Burp's first listener, so Firefox reaches it wherever it reaches Burp. Listeners on non-loopback addresses accept connections from other machines on that network.
+**Remote proxies:** A remote Burp proxy can still route traffic. Direct pairing with the 3.0.0 companion requires a local Burp instance because its control server accepts only loopback connections.
 
 ## Color Mapping
 
@@ -102,9 +98,10 @@ Firefox's ninth colour, *toolbar*, has no Burp equivalent: such a container stil
 
 ## Troubleshooting
 
-**The Highlighter tile stays off / "No Phoenix Highlighter v2 found"**
-- Is Burp running with Phoenix Highlighter v2.0.0+ loaded? Check **Extensions** → **Installed** and the **PhoenixBox** tab. With v1.x, legacy mode is expected.
-- Is the **Burp Suite** preset the proxy you use? Discovery looks on that preset's host.
+**PhoenixBox cannot find the companion**
+
+- Check that Burp is running on the same machine and the companion is enabled under **Extensions → Installed**. Look for the **PhoenixBox** tab.
+- Check that Burp’s control server is listening on the loopback address used for discovery. Use manual pairing if it listens on a different loopback address.
 - Press **Connect** in the Highlighter window to look again right away.
 - If the PhoenixBox tab says the control server isn't running, ports 8079–8099 are all taken on that IP. Use **Pair manually** once it's running.
 
@@ -118,10 +115,6 @@ Firefox's ninth colour, *toolbar*, has no Burp equivalent: such a container stil
 
 **A dev server says its port is in use**
 - Burp may be holding it for a container listener. Automatic listeners start at 18080 to avoid common dev ports; pin the container elsewhere, or start the dev server first. The Highlighter skips ports that are already taken.
-
-**`X-MAC-Container-Color` reached a site**
-- That happens only while PhoenixBox isn't paired and no Highlighter is loaded in Burp. Load the Highlighter (v2 pairs automatically), or unmark the containers.
-- While paired, the v2 Highlighter doesn't strip `X-MAC-*` headers, since PhoenixBox doesn't send them. Another browser profile using the same Burp without pairing would get its headers through.
 
 ## Source Code
 

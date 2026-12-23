@@ -41,7 +41,7 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
   const handlePair = async () => {
     const parsed = parsePairingString(pairingInput);
     if (!parsed) {
-      setError("That isn't a pairing string. Copy it from the PhoenixBox tab in Burp; it starts with phx1:");
+      setError("Copy a local phx2 pairing string from the PhoenixBox tab in Burp. The companion must be version 3.0.0 or later.");
       return;
     }
     setError('');
@@ -87,7 +87,7 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
                 Burp Integration
               </div>
               <h2 id="highlighter-modal-title" className="font-medium uppercase tracking-wider text-[var(--ext-text)] brand-title" style={{ fontSize: '15px', lineHeight: 1.2 }}>
-                Phoenix Highlighter
+                PhoenixBox Highlighter
               </h2>
             </div>
             <button
@@ -103,10 +103,10 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
 
           <div className="px-5 pt-4 pb-5 space-y-3.5">
             <p className="text-sm text-[var(--ext-text)] leading-relaxed">
-              Turn the Highlighter tile on. PhoenixBox finds Phoenix Highlighter in Burp and asks to pair; click <strong>Allow</strong> in Burp once. Paired, every container with an open tab gets its own Burp listener, closed 15 seconds after its last tab, and requests are never modified.
+              Turn on the Highlighter tile, then click <strong>Allow</strong> in Burp’s PhoenixBox tab. Each open container gets a dedicated proxy listener so Burp can label its traffic without adding headers.
             </p>
             <p className="text-xs text-[var(--ext-text-muted)] leading-relaxed">
-              Not paired (an older Highlighter v1.x, or none), containers send the <code>X-MAC-Container-Color</code> header instead. Burp colours it and strips it; with no Highlighter loaded, it reaches the site.
+              Until you pair, traffic follows your usual proxy settings without highlighting.
             </p>
 
             <div
@@ -174,7 +174,7 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
                   value={pairingInput}
                   onChange={(e) => setPairingInput(e.target.value)}
                   onKeyDown={(e) => { if (e.key === 'Enter') void handlePair(); }}
-                  placeholder="phx1:127.0.0.1:8079:…"
+                  placeholder="phx2:127.0.0.1:8079:…"
                   className="flex-1 min-w-0 px-3 py-2 text-xs bg-[var(--ext-bg)] border border-[var(--ext-border)] rounded-lg text-[var(--ext-text)] font-mono focus:outline-none focus:border-[var(--ext-accent)] transition-all duration-200"
                 />
                 <button
@@ -188,7 +188,7 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
                 </button>
               </div>
               <p className="mt-1.5 text-[10px] text-[var(--ext-text-muted)] leading-snug">
-                Only if Connect can't find Burp: copy the manual pairing string from Burp's PhoenixBox tab.
+                Run Firefox and Burp on the same machine. Copy the local pairing string from Burp’s PhoenixBox tab.
               </p>
               {error && <p className="mt-1.5 text-[10px] text-[var(--ext-red)]">{error}</p>}
               </div>
@@ -201,10 +201,10 @@ export function HighlighterModal({ isOpen, onClose, enabled, pairing, status, co
               className="w-full flex items-center justify-center gap-2 px-3 py-2 text-xs text-[var(--ext-text)] border border-[var(--ext-accent)]/35 rounded-xl hover:bg-[var(--ext-accent-bg)] transition-colors font-medium"
             >
               <Download className="w-3.5 h-3.5" />
-              Download Phoenix Highlighter (v2.0.0+)
+              Download Burp extension (v3.0.0)
             </a>
             <p className="-mt-1.5 text-[10px] text-[var(--ext-text-muted)] leading-snug text-center">
-              In Burp: Extensions → Installed → Add (type Java). Remove an older v1.x first.
+              In Burp, choose Extensions → Installed → Add, then select Java and load the JAR.
             </p>
           </div>
         </div>

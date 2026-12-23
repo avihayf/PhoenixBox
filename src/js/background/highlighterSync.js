@@ -11,9 +11,9 @@
  * recreate its listeners twice.
  *
  * Pairing is automatic: while unpaired and switched on (or when the user
- * presses Connect), PhoenixBox looks for Highlighter v2 on the Burp preset's
- * host and asks to pair; the user clicks Allow once in Burp. Until then,
- * containers use the legacy colour header (background/requestHeaders.js).
+ * presses Connect), PhoenixBox looks for its companion on loopback and asks
+ * to pair. Until approved, the configured proxy handles traffic
+ * without container attribution.
  *
  * Every sync sends the full set of open containers, so a lost request or a
  * restart on either side is repaired by the next one; a 10 s heartbeat also
@@ -24,6 +24,8 @@
  */
 
 const HS = PhoenixBoxHighlighterSyncHelpers;
+const PHOENIXBOX_VERSION = browser.runtime.getManifest().version;
+const UPGRADE_MESSAGE = "Load PhoenixBox 3.0.0 or later in Burp and reconnect to enable highlighting.";
 
 // Also the JAR's liveness signal: it closes the listeners after 30 s without
 // one, so a Firefox that quits or crashes leaves nothing open for long.
@@ -51,6 +53,23 @@ const DISCOVERY_SLOW_AFTER = 10;
 const PAIR_POLL_MS = 2_000;
 const PAIR_WAIT_MS = 120_000;
 
+// Route every control request through the same loopback and redirect checks.
+function postControl(target, action, body, token) {
+  const endpoint = HS.controlEndpoint(target);
+  if (!endpoint) throw new Error("Invalid PhoenixBox loopback address");
+  const headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return fetch(`http://${endpoint}/v1/${action}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(body),
+    cache: "no-store",
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(action === "hello" ? HELLO_TIMEOUT_MS : REQUEST_TIMEOUT_MS),
+  });
+}
+
 const highlighterSync = {
   /** The Highlighter tile's switch. */
   enabled: false,
@@ -58,7 +77,7 @@ const highlighterSync = {
   tracker: HS.createTabTracker(),
   pins: {},
   lastAddresses: {},
-  /** @type {{host: string, port: number, token: string}|null} */
+  /** @type {{protocol: number, host: string, port: number, token: string}|null} */
   pairing: null,
   burpPreset: { ...HS.DEFAULT_BURP_PRESET },
   /** @type {Map<string, {name?: string, color?: string}>} */
@@ -203,8 +222,9 @@ const highlighterSync = {
       return;
     }
 
-    const endpoint = HS.controlEndpoint(this.pairing, this.burpPreset);
+    const pairing = this.pairing;
     const body = HS.buildSyncBody({
+      firefox: PHOENIXBOX_VERSION,
       burpPreset: this.burpPreset,
       open: this._active(),
       identities: this.identities,
@@ -214,28 +234,26 @@ const highlighterSync = {
 
     let response;
     try {
-      response = await fetch(`http://${endpoint}/v1/sync`, {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${this.pairing.token}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-        cache: "no-store",
-        credentials: "omit",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      // A saved or manually entered endpoint can now serve a different JAR.
+      const compatible = await this._hello(pairing);
+      if (this.pairing !== pairing || !this.enabled) return;
+      if (!compatible) {
+        this.addresses = new Map();
+        await this._writeStatus({ state: "error", message: UPGRADE_MESSAGE });
+        return;
+      }
+      response = await postControl(pairing, "sync", body, pairing.token);
     } catch {
       // Burp is closed, the JAR is not loaded, or the address is wrong. Stop
       // routing to listeners that may be gone.
       this.addresses = new Map();
-      await this._writeStatus({ state: "error", message: `Can't reach the Highlighter at ${endpoint}. Is Burp running with the JAR loaded?` });
+      await this._writeStatus({ state: "error", message: `Can't reach the Highlighter at ${HS.controlEndpoint(pairing)}. Is Burp running with the JAR loaded?` });
       return "unreachable";
     }
 
+    if (this.pairing !== pairing || !this.enabled) return;
     if (response.status === 401) {
-      // Revoked in Burp. Drop the pairing: containers go back to the
-      // legacy colour header, and PhoenixBox asks to pair again.
+      // Revoked in Burp. Resume ordinary proxy routing and request a new pairing.
       this.addresses = new Map();
       this._nextDiscoveryAt = 0;
       await browser.storage.local.set({ [HS.PAIRING_KEY]: null });
@@ -251,12 +269,11 @@ const highlighterSync = {
     const parsed = HS.parseSyncResponse(await response.json().catch(() => null));
     if (!parsed) {
       this.addresses = new Map();
-      await this._writeStatus({ state: "error", message: "The Highlighter's reply was not understood. Update the JAR." });
+      await this._writeStatus({ state: "error", message: UPGRADE_MESSAGE });
       return;
     }
 
-    // Turned off while this sync was in flight: route nothing to them.
-    if (!this.enabled) return;
+    if (this.pairing !== pairing || !this.enabled) return;
     this.addresses = parsed.addresses;
     await this._rememberAddresses(parsed.addresses);
 
@@ -271,7 +288,7 @@ const highlighterSync = {
   },
 
   /**
-   * Looks for Highlighter v2 and asks to pair. Probes Burp only when there is
+   * Looks for the Burp extension and asks to pair. Probes Burp only when there is
    * a reason: the switch is on, or the user pressed Connect.
    */
   async _autoPair() {
@@ -299,7 +316,7 @@ const highlighterSync = {
         this._discoveryMisses++;
         this._nextDiscoveryAt = Date.now() +
           (this._discoveryMisses >= DISCOVERY_SLOW_AFTER ? DISCOVERY_SLOW_RETRY_MS : DISCOVERY_RETRY_MS);
-        await this._writeStatus({ state: "legacy" });
+        await this._writeStatus({ state: "error", message: UPGRADE_MESSAGE });
         return;
       }
       this._discoveryMisses = 0;
@@ -312,14 +329,14 @@ const highlighterSync = {
       this._pendingPair = null;
       // The storage watcher picks this up, and the first sync follows.
       await browser.storage.local.set({
-        [HS.PAIRING_KEY]: { host: target.host, port: target.port, token: reply.token },
+        [HS.PAIRING_KEY]: { protocol: HS.PROTOCOL, host: target.host, port: target.port, token: reply.token },
       });
       return;
     case "pending":
       if (Date.now() - target.since > PAIR_WAIT_MS) {
         this._pendingPair = null;
         this._nextDiscoveryAt = Date.now() + DISCOVERY_RETRY_MS;
-        await this._writeStatus({ state: "legacy", message: "No answer in Burp. Press Connect to ask again." });
+        await this._writeStatus({ state: "error", message: "No answer in Burp. Press Connect to ask again." });
         return;
       }
       this._pendingPair = target;
@@ -339,52 +356,46 @@ const highlighterSync = {
     default:
       this._pendingPair = null;
       this._nextDiscoveryAt = Date.now() + DISCOVERY_RETRY_MS;
-      await this._writeStatus({ state: "legacy" });
+      await this._writeStatus({
+        state: "error",
+        message: reply.state === "incompatible" ? UPGRADE_MESSAGE : "Pairing failed. Check Burp and press Connect to retry.",
+      });
     }
   },
 
-  /**
-   * Finds Highlighter v2's control server on the Burp preset's host: the
-   * default port first, then the rest of its range at once. Burp's own proxy
-   * port is skipped, so the probe never lands in its proxy.
-   */
+  /** Keep the control channel local even when the traffic proxy uses a LAN address. */
   async _discover() {
-    const host = this.burpPreset.host;
+    const presetLoopback = HS.loopbackHost(this.burpPreset.host);
+    const host = presetLoopback || HS.DEFAULT_BURP_PRESET.host;
     const hello = async (port) => {
+      const address = { host, port };
       try {
-        const response = await fetch(`http://${HS.formatAddress({ host, port })}/v1/hello`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: "{}",
-          cache: "no-store",
-          credentials: "omit",
-          signal: AbortSignal.timeout(HELLO_TIMEOUT_MS),
-        });
-        return response.ok && HS.isHighlighterHello(await response.json().catch(() => null)) ? { host, port } : null;
+        return await this._hello(address) ? address : null;
       } catch {
         return null;
       }
     };
 
-    const ports = HS.controlPorts().filter((port) => port !== this.burpPreset.port);
+    const ports = HS.controlPorts().filter((port) => !presetLoopback || port !== this.burpPreset.port);
     const first = await hello(ports[0]);
     if (first) return first;
     const rest = await Promise.all(ports.slice(1).map(hello));
     return rest.find(Boolean) || null;
   },
 
+  async _hello(target) {
+    if (!HS.controlEndpoint(target)) return false;
+    const response = await postControl(target, "hello", {});
+    return response.ok && HS.isHighlighterHello(await response.json().catch(() => null));
+  },
+
   async _requestPairing(target) {
     try {
-      const response = await fetch(`http://${HS.formatAddress(target)}/v1/pair`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          client: await this._clientId(),
-          label: `PhoenixBox ${browser.runtime.getManifest().version} (Firefox)`,
-        }),
-        cache: "no-store",
-        credentials: "omit",
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      const response = await postControl(target, "pair", {
+        protocol: HS.PROTOCOL,
+        firefox: PHOENIXBOX_VERSION,
+        client: await this._clientId(),
+        label: `PhoenixBox ${PHOENIXBOX_VERSION} (Firefox)`,
       });
       return HS.parsePairReply(response.status, await response.json().catch(() => null));
     } catch {
@@ -403,22 +414,12 @@ const highlighterSync = {
     return id;
   },
 
-  /**
-   * On unpairing or switching off, tells the JAR to close every listener and
-   * leave paired mode now, rather than when its lease runs out: unpaired,
-   * PhoenixBox is about to send the legacy colour header, which the JAR only
-   * strips while unpaired. Best effort: the lease still ends it if this fails.
-   */
-  async _closeListeners(pairing) {
-    const endpoint = HS.controlEndpoint(pairing, this.burpPreset);
-    await fetch(`http://${endpoint}/v1/sync`, {
-      method: "POST",
-      headers: { "Authorization": `Bearer ${pairing.token}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ protocol: HS.PROTOCOL, release: true }),
-      cache: "no-store",
-      credentials: "omit",
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
+  /** Release listeners on unpair or switch-off. The lease covers a missed release. */
+  async _closeListeners(pairing, stillWanted) {
+    if (!await this._hello(pairing) || !stillWanted()) return;
+    await postControl(pairing, "sync", {
+      protocol: HS.PROTOCOL, firefox: PHOENIXBOX_VERSION, release: true,
+    }, pairing.token);
   },
 
   /**
@@ -430,7 +431,7 @@ const highlighterSync = {
    */
   _releaseAfterSync(pairing, stillWanted) {
     Promise.resolve(this._currentSync)
-      .then(() => (stillWanted() ? this._closeListeners(pairing) : undefined))
+      .then(() => (stillWanted() ? this._closeListeners(pairing, stillWanted) : undefined))
       .catch(() => {});
   },
 
@@ -463,10 +464,10 @@ const highlighterSync = {
   },
 
   _readPairing(value) {
-    if (!value || typeof value !== "object") return null;
-    const port = Number(value.port);
-    if (typeof value.host !== "string" || !Number.isInteger(port) || typeof value.token !== "string") return null;
-    return { host: value.host, port, token: value.token };
+    if (value?.protocol !== HS.PROTOCOL || typeof value.token !== "string" ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(value.token)) return null;
+    const local = HS.controlAddress(value.host, value.port);
+    return local ? { protocol: HS.PROTOCOL, ...local, token: value.token } : null;
   },
 
   _watchSettings() {

@@ -653,7 +653,7 @@ table {
 }
 
 .switch.switch--compact {
-  /* Extra-compact for the two popup controls (Proxy all tabs / Color header) */
+  /* Extra-compact for the two popup controls (Proxy all tabs / Highlighter) */
   block-size: 16px;
   inline-size: 30px;
 }

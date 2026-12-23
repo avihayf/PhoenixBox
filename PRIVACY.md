@@ -1,6 +1,6 @@
 # Privacy Policy for PhoenixBox
 
-**Last Updated:** 2026-11-07 (v3.1.1)
+**Last Updated:** 2026-12-22 (v4.0.0)
 
 ## Overview
 
@@ -42,7 +42,7 @@ PhoenixBox requires certain browser permissions to function:
 
 - **`<all_urls>`**: Required to apply per-container proxy settings (including routing containers to their Burp listeners) and User-Agent overrides to any site you visit during security testing.
 
-- **`webRequest` and `webRequestBlocking`**: Required to override User-Agent strings per container, to add the legacy `X-MAC-Container-Color` header for Burp highlighting when PhoenixBox is not paired (see Burp Suite Integration), and to answer proxy authentication challenges.
+- **`webRequest` and `webRequestBlocking`** allow user-configured User-Agent overrides and responses to proxy authentication challenges.
 
 - **`contextualIdentities`**: Required to create, manage, and isolate browser containers, which is the core functionality of this extension.
 
@@ -70,7 +70,7 @@ The extension may make the following external connections:
 
 This is the only connection PhoenixBox makes to a service on the internet. It is explicitly allowed in the Content Security Policy and can be avoided by not using the User-Agent override feature.
 
-2. **Phoenix Highlighter (Burp Suite)**: when you turn Burp highlighting on, or press Connect, PhoenixBox looks for the Highlighter extension on your Burp proxy's host, over HTTP on ports 8079–8099, and asks to pair. Once you approve it in Burp, PhoenixBox sends it the list of containers that have open tabs (container ID, name and colour). This goes only to your own Burp, normally on `127.0.0.1`, and nowhere else. Highlighter 2.1.0 accepts control connections only on loopback, so direct pairing requires Firefox and Burp on the same machine; when a proxy preset uses a LAN address, use Burp’s manual loopback pairing string. The Content Security Policy allows only the Highlighter's control ports (8079–8099).
+2. **PhoenixBox – Firefox Container Proxy Integration (Burp Suite)** uses loopback ports 8079–8099 for discovery, pairing and listener updates. PhoenixBox checks saved and manual addresses and refuses control redirects. Run Firefox and Burp on the same machine. Traffic proxy settings can use a separate LAN address.
 
 3. **Optional Firefox Sync**: If you explicitly enable sync, PhoenixBox stores supported configuration data in `browser.storage.sync`, which is tied to your Mozilla account. Passwords are not synced, and proxy authentication passwords are never written to extension storage.
 
@@ -84,12 +84,9 @@ If you explicitly enable the Mozilla VPN integration feature and grant the `nati
 
 ### Burp Suite Integration
 
-Burp highlighting is off until you turn on the Highlighter tile. It then works in one of two modes:
+Burp highlighting requires a protocol 2 pairing between PhoenixBox 4.0.0 or later and the Burp companion 3.0.0 or later. After upgrading from an earlier version, pair again. When you enable the Highlighter tile or press **Connect**, PhoenixBox looks for the companion extension on your configured Burp host. You approve a new automatic pairing in Burp. PhoenixBox stores the pairing token and a random profile ID in local extension storage and excludes both from Firefox Sync.
 
-- **Paired with Phoenix Highlighter v2.0.0 or later:** requests are not modified. Each container with an open tab gets its own Burp proxy listener, opened by the Burp extension, and PhoenixBox sends that container's traffic to it. Burp tells which container a request came from by the listener it arrived on.
-- **Not paired** (an older Highlighter v1.x, or none): PhoenixBox adds an `X-MAC-Container-Color` header, holding just the container's colour, to containers' requests that go through an HTTP proxy. The Burp extension colours those requests and strips the header. **If no Highlighter is loaded in Burp, the header reaches the site.** The container's name is never sent.
-
-Pairing is automatic: when highlighting is on, or you press Connect, PhoenixBox looks for the Burp extension on your Burp proxy's host (ports 8079–8099) and asks to pair, and you approve it once in Burp. Burp then gives PhoenixBox a secret token. PhoenixBox sends the Burp extension the ID, name and colour of each open container, so Burp can colour and name its traffic. The token and a random ID for this Firefox profile are stored in local extension storage and are never synced.
+While highlighting is active, PhoenixBox sends the companion the ID, name and colour of each open container over the control connection. The companion assigns a proxy listener to each container. PhoenixBox routes traffic selected for Burp to the corresponding listener. It never adds container identification headers to browsing requests. Without pairing, your proxy rules continue to apply and automatic labelling is inactive.
 
 ## Data Sharing
 

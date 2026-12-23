@@ -1,7 +1,7 @@
 # PhoenixBox
 
 [![License](https://img.shields.io/badge/License-MPL%202.0-blue.svg)](https://opensource.org/licenses/MPL-2.0)
-[![Version](https://img.shields.io/badge/version-3.1.1-green.svg)](https://github.com/avihayf/PhoenixBox/releases)
+[![Version](https://img.shields.io/badge/version-4.0.0-green.svg)](https://github.com/avihayf/PhoenixBox/releases)
 
 **Run different sessions side by side in Firefox, create any custom containers you want, route the right traffic through Burp and Highlight your traffic, and test faster without session collisions.**
 
@@ -13,7 +13,7 @@ https://github.com/user-attachments/assets/ef377451-0544-44a9-90e3-c7830c6e548c
 
 1. Install PhoenixBox from [Firefox Add-ons (AMO)](https://addons.mozilla.org/firefox/addon/phoenixbox/) or download `PhoenixBox.xpi` from [Releases](https://github.com/avihayf/PhoenixBox/releases).
 2. Open the PhoenixBox popup and start testing with the built-in Attacker, Victim, Admin, and Member containers.
-3. For Burp highlighting, also load `PhoenixBoxHighlighter.jar` (v2.1.0) in Burp Suite, turn on the Highlighter tile, and allow pairing in Burp.
+3. For Burp highlighting, also load `PhoenixBoxHighlighter.jar` (v3.0.0 or later) in Burp Suite, turn on the Highlighter tile, and allow pairing in Burp.
 
 ---
 
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/ef377451-0544-44a9-90e3-c7830c6e548c
 - **Ready-to-go containers** — Attacker, Victim, Admin, Member ship out of the box. Create as many custom ones as you need.
 - **Proxy routing (global + per-container)** — send everything through Burp, or route only one role through a proxy while keeping the rest clean. Save custom presets and switch with one click.
 - **User-Agent spoofing** — swap the `User-Agent` request header globally or per-container (HTTP header only; `navigator.userAgent` is unchanged). Pick from a live top-100 list (desktop, mobile, all), paste a custom string, or save presets for quick switching.
-- **Burp Suite highlighting** — turn on the Highlighter and every open container gets its own Burp listener; the companion JAR colours its traffic and notes the container name, so you instantly see which role fired each request. Highlighter v2.1.0 adds text and binary messages in WebSockets history. Paired mode leaves requests unchanged.
+- **Burp Suite highlighting** — pair with the Burp extension to label HTTP and WebSocket history by container. Each open container gets a dedicated listener, so attribution adds no headers to requests.
 - **Site assignments** — lock a domain to a container and it always opens there. No more "wrong session" surprises.
 - **Full session isolation** — cookies, storage, and cache stay walled off between containers. Zero bleed.
 - **Mozilla VPN integration** — route specific containers through VPN while the rest go direct.
@@ -92,18 +92,16 @@ Popular workflows:
 
 ## Burp Suite Integration
 
-Turn on the **Highlighter** tile. PhoenixBox finds the companion JAR in Burp and asks to pair, and you click **Allow** once in Burp.
-- **Paired (JAR v2.0.0+):** each container with an open tab gets its own Burp proxy listener, closed 15 seconds after its last tab. The JAR colours that container's traffic in HTTP history and writes its name into Notes, and **requests are not modified**.
-- **Not paired (JAR v1.x):** containers send the legacy `X-MAC-Container-Color` header, which the JAR colours and strips. If no JAR is loaded at all, the header reaches the site.
+Burp highlighting requires **PhoenixBox 4.0.0 or later** in Firefox and **PhoenixBox – Firefox Container Proxy Integration 3.0.0 or later** in Burp. After upgrading both extensions, pair again. Protocol 2 requires a fresh pairing, including a new `phx2:` string for manual setup.
 
-Basic setup:
+Each open container gets a dedicated Burp proxy listener. The companion identifies the container by that listener, then adds its name and colour to HTTP and WebSocket history. Without pairing, your proxy rules still apply and traffic passes without automatic container labels. PhoenixBox never injects container headers.
 
-1. Install [PhoenixBox Highlighter **v2.1.0**](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0) in Burp Suite via **Extensions → Installed → Add**.
+1. Install [PhoenixBox – Firefox Container Proxy Integration v3.0.0](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v3.0.0) in Burp Suite via **Extensions → Installed → Add**.
 2. Send traffic through Burp (the **Burp Suite** proxy preset), then turn on the Highlighter tile.
-3. Click **Allow** when Burp asks to pair PhoenixBox. It asks once per Firefox profile. Highlighter 2.1.0 keeps control traffic on loopback: Firefox and Burp must run on the same machine. If the Burp preset uses a LAN address, use the manual pairing string from Burp’s PhoenixBox tab.
-4. Browse in those containers and check Burp HTTP history. With Highlighter **v2.1.0+**, also check **Proxy → WebSockets history** for new WebSocket connections.
+3. Click **Allow** in Burp’s **PhoenixBox** tab. Run Firefox and Burp on the same machine. If discovery fails, copy the manual pairing string from that tab into **Highlighter → Pair manually**.
+4. Use **Promote** to select the containers you want to route through Burp. Check **Proxy → HTTP history** and open a new WebSocket connection to verify **Proxy → WebSockets history**.
 
-Listeners use free ports from 18080 on the Burp preset's IP, skipping anything already in use. Unmarking a container closes its listener. See [Burp Suite Setup](docs/BURP_SUITE_SETUP.md) for pinning a container to a specific address.
+Listeners use free ports from 18080 on the Burp preset's IP. A listener closes 15 seconds after the last tab in its container closes. See [Burp Suite Setup](docs/BURP_SUITE_SETUP.md) for pinning a container to a specific address.
 
 ---
 
@@ -128,7 +126,7 @@ Listeners use free ports from 18080 on the Burp preset's IP, skipping anything a
 
 ## Privacy & Security
 
-No telemetry, no data collection. See [PRIVACY.md](PRIVACY.md) for full details on data handling, proxy password storage, the container color header, and sync behavior.
+No telemetry, no data collection. See [PRIVACY.md](PRIVACY.md) for full details on data handling, proxy password storage, local Burp pairing, and sync behavior.
 
 ---
 
@@ -147,5 +145,5 @@ Mozilla Public License 2.0 - See [LICENSE](LICENSE) file for details.
 ## Release source package
 
 After building and testing, run `npm run package:source` (Python 3.9+). This packages the current
-working sources, including new files and uncommitted fixes, as `web-ext-artifacts/phoenixbox-3.1.1-source.zip`.
+working sources, including new files and uncommitted fixes, as `web-ext-artifacts/phoenixbox-4.0.0-source.zip`.
 Submit it alongside the extension ZIP to AMO. Build instructions are in [README-REVIEWERS.md](README-REVIEWERS.md).

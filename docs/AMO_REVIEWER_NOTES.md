@@ -1,4 +1,4 @@
-# Notes to AMO Reviewer — PhoenixBox v3.1.1
+# Notes to AMO Reviewer — PhoenixBox v4.0.0
 
 ## What This Extension Does
 
@@ -6,7 +6,7 @@ PhoenixBox is a multi-container browser extension for security testing and penet
 
 - Per-container proxy configuration (HTTP, HTTPS, SOCKS4, SOCKS5)
 - A global proxy toggle for routing all container traffic through Burp Suite
-- Burp Suite highlighting: when paired with the companion Burp extension, while the user has highlighting switched on, each container with an open tab gets its own proxy listener in Burp, so Burp colours and names requests by the listener they arrive on, and requests are not modified. When not paired (an older Burp extension), containers carry an `X-MAC-Container-Color` header instead (see **Burp Highlighter connection**)
+- Optional Burp Suite highlighting through a paired companion extension. The companion identifies a container by its proxy listener and labels HTTP and WebSocket history. PhoenixBox never adds container headers.
 - Per-container User-Agent overrides using a curated list from a public CDN
 - Optional Mozilla VPN integration via native messaging
 - An on-demand endpoint extractor that lists URL paths found in the current page's source (see **Content Script**)
@@ -24,11 +24,7 @@ These three permissions work together and are essential for two core features:
 
 1. **Proxy routing** — The extension uses `browser.proxy.onRequest` (optional `proxy` permission) and `browser.webRequest.onBeforeRequest` to intercept navigation requests and re-open them in the correct container. This must work on any URL the user visits during a security test. A blocking `webRequest.onAuthRequired` listener answers **proxy** authentication challenges (`isProxy` only) with the credentials the user configured for that proxy; it never answers a website's own authentication.
 
-2. **Header modification** — via `webRequest.onBeforeSendHeaders`, and only when the user asks for it:
-   - a **User-Agent override** replaces the `User-Agent` header;
-   - **legacy Burp highlighting** (highlighting on, but not paired with the new Burp extension) adds `X-MAC-Container-Color`, holding just the container's colour, to container requests that go through an HTTP proxy. The Burp extension strips it.
-
-   This must apply to all URLs because the user may be testing any target site. No other header is added or changed.
+2. **User-Agent overrides** — The `webRequest.onBeforeSendHeaders` listener applies user-configured global or per-container User-Agent overrides across the sites the user visits. Burp highlighting operates independently of this listener.
 
 The content script is injected on `<all_urls>` at `document_idle`. It reads page content only when the user explicitly runs the endpoint extractor — see **Content Script** below for exactly what it reads and where the results go.
 
@@ -95,14 +91,17 @@ This is the only extension-initiated public data fetch; optional browser-managed
 
 ### Burp Highlighter connection (user-configured, local)
 
-Only when the user has switched highlighting on, or pressed Connect, the background page looks for the companion Burp extension on the host of the user's own Burp proxy preset (normally `127.0.0.1`).
-- **Discovery:** `POST /v1/hello` to ports 8079–8099.
-- **Pairing:** `POST /v1/pair` with a random per-profile client ID. The user must approve it in Burp, which then returns a token.
-- **Syncing:** `POST /v1/sync` with the token in an `Authorization` header. The body lists the containers with open tabs (ID, name, colour), and the reply says which proxy listener each got.
+PhoenixBox 4.0.0 or later pairs with the Burp companion 3.0.0 or later using protocol 2. The API paths retain the `/v1/` prefix. Upgrading from an earlier version requires a new pairing.
 
-Nothing is sent anywhere other than the user's Burp host. Each container's browsing traffic is then sent, through `proxy.onRequest`, to the listener address that Burp reported for it, on that same host; this changes only which Burp port receives the request, never the request itself.
+When the user enables highlighting or presses Connect, discovery uses the Burp preset’s loopback address or defaults to `127.0.0.1` for a non-loopback preset. The extension validates manual codes and stored pairings and rejects HTTP redirects on every control request.
 
-Highlighter 2.1.0 binds its HTTP control port (8079–8099) only to loopback, even when Burp’s proxy listens on a LAN interface. Direct pairing requires Firefox and Burp on the same machine. If the proxy preset uses a LAN address, the user can paste Burp’s manual loopback pairing string into PhoenixBox. Firefox retains compatibility with older 2.0.0 companions and configured control addresses, so the CSP still allows exactly `http://*:8079` … `http://*:8099`.
+- **Discovery:** `POST /v1/hello` to ports 8079–8099. PhoenixBox checks the companion version and protocol again before each sync or release.
+- **Pairing:** `POST /v1/pair` with a random per-profile client ID, protocol number and PhoenixBox extension version. The user must approve it in Burp, which then returns a token.
+- **Syncing:** `POST /v1/sync` with the token in an `Authorization` header. The body includes the protocol number, PhoenixBox extension version and containers with open tabs (ID, name, colour), and the reply says which proxy listener each got.
+
+For traffic routed through Burp, `proxy.onRequest` selects the assigned listener when available. Without pairing, the configured proxy rules still apply and automatic container labelling is inactive.
+
+PhoenixBox – Firefox Container Proxy Integration 3.0.0 binds its HTTP control port (8079–8099) only to loopback, even when Burp’s proxy listens on a LAN interface. Direct pairing requires Firefox and Burp on the same machine. If the proxy preset uses a LAN address, the user can paste a fresh `phx2:` pairing string from Burp’s **PhoenixBox** tab into **Highlighter → Pair manually**.
 
 ### Optional Firefox Sync
 
@@ -123,7 +122,7 @@ default-src 'self'; script-src 'self'; style-src 'self'; connect-src https://cdn
 ```
 
 - `connect-src https://cdn.jsdelivr.net` is the narrowest origin-level scope CSP allows (path restrictions are not supported in CSP `connect-src` directives). The actual URLs are further restricted in code via pinned commit hash.
-- `http://*:8079` … `http://*:8099` (21 explicit ports) covers configured Burp Highlighter control addresses, including compatibility with older companions; Highlighter 2.1.0 itself binds only to loopback. Only the host of the user's own Burp proxy preset is ever probed, and once paired only the paired address (or the one from a pasted pairing string) is contacted.
+- `http://*:8079` … `http://*:8099` permits the 21 control ports in the extension CSP. Before each request, the background script restricts the destination to a literal IPv4 or IPv6 loopback address and one of those ports. It converts `localhost` to `127.0.0.1`.
 
 ---
 
@@ -166,15 +165,16 @@ npm run build
 npm test
 ```
 
-The built extension will be in `dist/` and the packaged zip in `web-ext-artifacts/phoenixbox-3.1.1.zip`.
+The built extension will be in `dist/` and the packaged zip in `web-ext-artifacts/phoenixbox-4.0.0.zip`.
 
-The matching source ZIP is `web-ext-artifacts/phoenixbox-3.1.1-source.zip`. It is generated by `npm run package:source` from the current working files, not from committed `HEAD`. No developer credentials are required for the build.
+The matching source ZIP is `web-ext-artifacts/phoenixbox-4.0.0-source.zip`. It is generated by `npm run package:source` from the current working files, not from committed `HEAD`. No developer credentials are required for the build.
 
 ### Functional verification
 
 - Install the Firefox build, open Attacker and Victim container tabs, and verify their sessions remain separate.
 - Proxying, User-Agent overrides, Firefox Sync, and Burp highlighting are opt-in. Base container functions do not require an external account or Burp.
-- For the optional integration, load `PhoenixBoxHighlighter.jar` **2.1.0** in Burp, select PhoenixBox’s Burp proxy preset, turn on Highlighter, and approve pairing in Burp. Browse in a marked container and verify its name and color in HTTP history.
+- Before pairing, enable Highlighter and route a container request through Burp. Verify that PhoenixBox adds no container identification headers.
+- Load `PhoenixBoxHighlighter-3.0.0.jar` in Burp, select PhoenixBox’s Burp proxy preset, turn on Highlighter and approve pairing in Burp. Browse in a promoted container and verify its name and colour in HTTP history.
 - For WebSocket messages, establish a new connection after loading the JAR and check text/binary traffic in both directions under Proxy → WebSockets history. The JAR is a separate companion download, not part of the Firefox extension ZIP.
 
 ### What the build does

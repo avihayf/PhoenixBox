@@ -28,7 +28,6 @@ const {
   parseSyncResponse,
   isBurpRoute,
   highlightedRoute,
-  legacyColorHeaderValue,
   parsePairReply,
   isHighlighterHello,
   controlPorts,
@@ -56,18 +55,18 @@ describe("highlighterSyncHelpers", () => {
 
   describe("parsePairingString", () => {
     it("reads the string Burp's PhoenixBox tab shows", () => {
-      expect(parsePairingString(`phx1:127.0.0.1:8079:${TOKEN}`))
-        .to.deep.equal({ host: "127.0.0.1", port: 8079, token: TOKEN });
-      expect(parsePairingString(`  phx1:[::1]:8080:${TOKEN}\n`))
-        .to.deep.equal({ host: "::1", port: 8080, token: TOKEN });
+      expect(parsePairingString(`phx2:127.0.0.1:8079:${TOKEN}`))
+        .to.deep.equal({ protocol: 2, host: "127.0.0.1", port: 8079, token: TOKEN });
+      expect(parsePairingString(`  phx2:[::1]:8080:${TOKEN}\n`))
+        .to.deep.equal({ protocol: 2, host: "::1", port: 8080, token: TOKEN });
     });
 
     it("rejects other versions, bad addresses and short or odd tokens", () => {
       for (const bad of [
-        `phx2:127.0.0.1:8079:${TOKEN}`,
-        `phx1:127.0.0.1:${TOKEN}`,
-        "phx1:127.0.0.1:8079:short",
-        "phx1:127.0.0.1:8079:has spaces in it!!",
+        `phx1:127.0.0.1:8079:${TOKEN}`,
+        `phx2:127.0.0.1:${TOKEN}`,
+        "phx2:127.0.0.1:8079:short",
+        "phx2:127.0.0.1:8079:has spaces in it!!",
         `127.0.0.1:8079:${TOKEN}`,
         "",
         undefined,
@@ -78,17 +77,21 @@ describe("highlighterSyncHelpers", () => {
   });
 
   describe("controlEndpoint", () => {
-    it("uses the pairing address", () => {
-      expect(controlEndpoint({ host: "127.0.0.1", port: 8079, token: TOKEN }, BURP)).to.equal("127.0.0.1:8079");
+    it("normalises only loopback literals and localhost", () => {
+      expect(controlEndpoint({ host: "127.1.2.3", port: 8079 })).to.equal("127.1.2.3:8079");
+      expect(controlEndpoint({ host: "LOCALHOST", port: 8099 })).to.equal("127.0.0.1:8099");
+      expect(controlEndpoint({ host: "0:0:0:0:0:0:0:1", port: 8081 })).to.equal("[::1]:8081");
     });
 
-    it("reads 0.0.0.0 as the Burp preset's host", () => {
-      expect(controlEndpoint({ host: "0.0.0.0", port: 8079, token: TOKEN }, { host: "192.168.10.2", port: 8080 }))
-        .to.equal("192.168.10.2:8079");
-    });
-
-    it("has nothing to reach before pairing", () => {
-      expect(controlEndpoint(null, BURP)).to.equal(null);
+    it("rejects non-loopback hosts, wildcard mappings and invalid control ports", () => {
+      for (const host of ["0.0.0.0", "127.0.0.1.example", "127.1", "127.0.0.256", "127.00.0.1",
+        "127.0.0.1@example.test", "::ffff:127.0.0.1", "localhost.", "192.168.1.5", "example.test", null]) {
+        expect(controlEndpoint({ host, port: 8079 }, BURP), String(host)).to.equal(null);
+      }
+      for (const port of [0, 8078, 8100, 65536, 8079.1, "8079", null]) {
+        expect(controlEndpoint({ host: "127.0.0.1", port }), String(port)).to.equal(null);
+      }
+      expect(controlEndpoint(null)).to.equal(null);
     });
   });
 
@@ -255,6 +258,7 @@ describe("highlighterSyncHelpers", () => {
 
     it("sends the full desired state with mapped colours", () => {
       const body = buildSyncBody({
+        firefox: "4.0.0",
         burpPreset: BURP,
         open: ["firefox-container-1", "firefox-container-2"],
         identities,
@@ -264,6 +268,7 @@ describe("highlighterSyncHelpers", () => {
 
       expect(body).to.deep.equal({
         protocol: PROTOCOL,
+        firefox: "4.0.0",
         preset: BURP,
         containers: [
           { id: "firefox-container-1", name: "Work", color: "cyan", pin: null, preferred: "127.0.0.1:18080" },
@@ -274,12 +279,13 @@ describe("highlighterSyncHelpers", () => {
     });
 
     it("leaves out containers that no longer exist, and anything that isn't one", () => {
-      const body = buildSyncBody({ burpPreset: BURP, open: ["firefox-container-9", "firefox-default"], identities });
+      const body = buildSyncBody({ firefox: "4.0.0", burpPreset: BURP, open: ["firefox-container-9", "firefox-default"], identities });
       expect(body.containers).to.deep.equal([]);
     });
 
     it("drops a malformed pin or remembered address instead of sending it", () => {
       const body = buildSyncBody({
+        firefox: "4.0.0",
         burpPreset: BURP,
         open: ["firefox-container-1"],
         identities,
@@ -299,8 +305,8 @@ describe("highlighterSyncHelpers", () => {
   describe("parseSyncResponse", () => {
     it("returns only the addresses the JAR confirmed", () => {
       const parsed = parseSyncResponse({
-        protocol: 1,
-        jar: "2.0.0",
+        protocol: 2,
+        jar: "3.0.0",
         assignments: {
           "firefox-container-1": { status: "ok", address: "127.0.0.1:18080" },
           "firefox-container-2": { status: "error", address: null, error: "in use" },
@@ -308,7 +314,7 @@ describe("highlighterSyncHelpers", () => {
         },
       });
 
-      expect(parsed.jar).to.equal("2.0.0");
+      expect(parsed.jar).to.equal("3.0.0");
       expect([...parsed.addresses.entries()]).to.deep.equal([
         ["firefox-container-1", { host: "127.0.0.1", port: 18080 }],
       ]);
@@ -319,7 +325,9 @@ describe("highlighterSyncHelpers", () => {
     it("rejects replies from another protocol or none at all", () => {
       expect(parseSyncResponse(null)).to.equal(null);
       expect(parseSyncResponse({ protocol: 2, assignments: {} })).to.equal(null);
-      expect(parseSyncResponse({ protocol: 1 })).to.equal(null);
+      expect(parseSyncResponse({ protocol: 2, jar: "3.0.0" })).to.equal(null);
+      expect(parseSyncResponse({ protocol: 1, jar: "3.0.0", assignments: {} })).to.equal(null);
+      expect(parseSyncResponse({ protocol: 2, jar: "2.1.1", assignments: {} })).to.equal(null);
     });
   });
 
@@ -350,57 +358,28 @@ describe("highlighterSyncHelpers", () => {
     });
   });
 
-  // On but not paired with Highlighter v2: every container carries the old JAR's colour header.
-  describe("legacyColorHeaderValue", () => {
-    const http = { type: "http", host: "127.0.0.1", port: 8080 };
-    const base = { paired: false, enabled: true, cookieStoreId: "firefox-container-4", firefoxColor: "turquoise", proxyInfo: http };
-
-    it("sends the mapped colour for any container going through an HTTP proxy", () => {
-      expect(legacyColorHeaderValue(base)).to.equal("cyan");
-      expect(legacyColorHeaderValue({ ...base, proxyInfo: { ...http, type: "https" } })).to.equal("cyan");
-    });
-
-    it("sends nothing once paired: v2 highlights by listener", () => {
-      expect(legacyColorHeaderValue({ ...base, paired: true })).to.equal(null);
-    });
-
-    it("sends nothing while the Highlighter is off", () => {
-      expect(legacyColorHeaderValue({ ...base, enabled: false })).to.equal(null);
-    });
-
-    it("sends nothing outside a container", () => {
-      expect(legacyColorHeaderValue({ ...base, cookieStoreId: "firefox-default" })).to.equal(null);
-    });
-
-    it("sends nothing off an HTTP proxy, where no Burp would strip it", () => {
-      for (const proxyInfo of [null, undefined, { type: "direct" }, { type: "socks", host: "10.0.0.1", port: 1080 }]) {
-        expect(legacyColorHeaderValue({ ...base, proxyInfo }), JSON.stringify(proxyInfo)).to.equal(null);
-      }
-    });
-
-    it("sends nothing for a colour Burp has no highlight for", () => {
-      expect(legacyColorHeaderValue({ ...base, firefoxColor: "toolbar" })).to.equal(null);
-      expect(legacyColorHeaderValue({ ...base, firefoxColor: undefined })).to.equal(null);
-    });
-
-    it("fails closed without state", () => {
-      expect(legacyColorHeaderValue(undefined)).to.equal(null);
-    });
-  });
-
   describe("automatic pairing", () => {
-    it("recognises only Highlighter v2's hello", () => {
-      expect(isHighlighterHello({ app: "phoenixbox-highlighter", protocol: 1, jar: "2.0.0" })).to.equal(true);
-      expect(isHighlighterHello({ app: "something-else", protocol: 1 })).to.equal(false);
-      expect(isHighlighterHello({ app: "phoenixbox-highlighter", protocol: 2 })).to.equal(false);
+    it("accepts only protocol 2 companions from version 3.0.0 onward", () => {
+      const hello = { app: "phoenixbox-highlighter", protocol: 2, jar: "3.0.0" };
+      for (const jar of ["3.0.0", "3.1.2", "10.0.0"]) {
+        expect(isHighlighterHello({ ...hello, jar })).to.equal(true);
+      }
+      for (const jar of ["2.1.1", "3.0.0-beta", "3", "3.x.0", undefined, 3]) {
+        expect(isHighlighterHello({ ...hello, jar })).to.equal(false);
+      }
+      expect(isHighlighterHello({ ...hello, protocol: 1 })).to.equal(false);
+      expect(isHighlighterHello({ ...hello, app: "something-else" })).to.equal(false);
       expect(isHighlighterHello(null)).to.equal(false);
     });
 
-    it("reads every pairing reply", () => {
+    it("checks compatibility before accepting a pairing reply", () => {
       const token = "T".repeat(43);
-      expect(parsePairReply(200, { status: "approved", token })).to.deep.equal({ state: "approved", token });
-      expect(parsePairReply(200, { status: "approved", token: "bad token!" })).to.deep.equal({ state: "error" });
-      expect(parsePairReply(202, { status: "pending" })).to.deep.equal({ state: "pending" });
+      const version = { protocol: 2, jar: "3.0.0" };
+      expect(parsePairReply(200, { ...version, status: "approved", token })).to.deep.equal({ state: "approved", token });
+      expect(parsePairReply(200, { ...version, status: "approved", token: "bad token!" })).to.deep.equal({ state: "error" });
+      expect(parsePairReply(202, { ...version, status: "pending" })).to.deep.equal({ state: "pending" });
+      expect(parsePairReply(200, { status: "approved", token })).to.deep.equal({ state: "incompatible" });
+      expect(parsePairReply(202, { ...version, jar: "2.1.1", status: "pending" })).to.deep.equal({ state: "incompatible" });
       expect(parsePairReply(403, null)).to.deep.equal({ state: "denied" });
       expect(parsePairReply(429, null)).to.deep.equal({ state: "busy" });
       expect(parsePairReply(500, null)).to.deep.equal({ state: "error" });

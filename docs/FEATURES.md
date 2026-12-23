@@ -247,12 +247,10 @@ Seamless integration with Burp Suite for request highlighting and identification
 
 ### One Burp Listener per Open Container
 
-Turn on the **Highlighter** tile and the companion Burp extension, Phoenix Highlighter v2.0.0+, opens a
-proxy listener for every container with an open tab. PhoenixBox sends that container's Burp traffic to
-its listener, and Burp knows the container from the listener each request arrives on.
+Use **PhoenixBox 4.0.0 or later** with **PhoenixBox – Firefox Container Proxy Integration 3.0.0 or later**. After upgrading from earlier major versions, turn on **Highlighter** and approve a new pairing in Burp. The companion assigns one listener to each container with an open tab. PhoenixBox routes the container’s Burp traffic to that listener.
 
 - **Follows your tabs**: several tabs of a container share one listener, and it closes 15 seconds after the container's last tab, so a quick reopen (Ctrl+Shift+T) reuses it
-- **Nothing is added to requests once paired**: no headers. Without pairing (an older JAR), containers send only the legacy colour header, which the JAR strips
+- **Header-free attribution** works through dedicated listeners. Without pairing, normal proxy routing continues and automatic labelling is inactive.
 - **Automatic pairing**: PhoenixBox finds the JAR and asks, and you click Allow once in Burp
 - **Auto-highlighting**: requests are coloured by container, and the **Notes** column shows the container name
 - **Automatic addresses**: free ports from 18080 on the Burp preset's IP, skipping anything already in use
@@ -261,10 +259,10 @@ its listener, and Burp knows the container from the listener each request arrive
 
 ### Setup Process
 
-1. Install PhoenixBoxHighlighter.jar (v2.0.0+) in Burp Suite
+1. Install `PhoenixBoxHighlighter-3.0.0.jar` in Burp Suite
 2. Route traffic through Burp (the **Burp Suite** preset, 127.0.0.1:8080 typically)
 3. Turn on the **Highlighter** tile, and click **Allow** when Burp asks to pair PhoenixBox
-4. Requests from every open container are highlighted from then on
+4. Browse in a container routed through Burp and check its label in HTTP history
 
 See [Burp Suite Setup](BURP_SUITE_SETUP.md) for details.
 
@@ -315,14 +313,9 @@ Complete separation between containers prevents:
 - **Fingerprinting correlation**
 - **Storage contamination**
 
-### Stealth Mode
+### Container attribution
 
-When paired with Phoenix Highlighter v2, Burp highlighting doesn't modify requests:
-
-- **No custom headers**: containers are told apart by the Burp listener they use
-- **No fingerprinting** from highlighting
-
-Unpaired (an older Highlighter v1.x), containers send the `X-MAC-Container-Color` header, which the Highlighter strips; with no Highlighter loaded, it reaches the target.
+PhoenixBox never injects container names or colours into browsing requests. After pairing, the extension shares this information with the companion through its local control connection. An unpaired browser keeps using its configured proxy rules.
 
 ### Proxy Security
 

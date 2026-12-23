@@ -23,8 +23,6 @@
    * @property {boolean} userAgentEnabled
    * @property {string|null} globalUserAgent
    * @property {Object<string,string>} containerUserAgents
-   * @property {boolean} [legacyHighlighting] the Highlighter is on but not
-   *   paired with Highlighter v2, so the old JAR's colour header is due.
    *
    * Field names deliberately match the properties on the requestHeaders
    * module, so it can pass `this` straight through. Building a fresh object
@@ -51,22 +49,15 @@
   }
 
   /**
-   * The only header the old Highlighter JAR (v1.x) understands, and so the only
-   * one PhoenixBox sends when it is not paired with v2. See
-   * highlighterSyncHelpers.legacyColorHeaderValue for when.
-   */
-  const LEGACY_COLOR_HEADER = "X-MAC-Container-Color";
-
-  /**
    * Whether the blocking listener needs to be attached at all.
    * @param {HeaderRewriteState} state
    */
   function shouldListen(state) {
     const settings = state || {};
-    const userAgentActive =
+    return (
       (!!settings.userAgentEnabled && !!settings.globalUserAgent) ||
-      hasContainerUserAgents(settings.containerUserAgents);
-    return userAgentActive || !!settings.legacyHighlighting;
+      hasContainerUserAgents(settings.containerUserAgents)
+    );
   }
 
   /**
@@ -92,29 +83,19 @@
   /**
    * @param {Array<{name?: string, value?: string}>} requestHeaderList
    * @param {string|null} userAgent
-   * @param {string|null} [legacyColor] the colour header value for the old
-   *   JAR, or null: paired with Highlighter v2, nothing is sent.
    * @returns {object} `{}` when nothing needs rewriting, so Firefox keeps the
    *   original headers, or `{requestHeaders}` with the replacements applied.
    */
-  function buildRequestHeaders(requestHeaderList, userAgent, legacyColor) {
-    if (!userAgent && !legacyColor) return {};
-
-    const lowerLegacy = LEGACY_COLOR_HEADER.toLowerCase();
-    const headers = (requestHeaderList || []).filter((header) => {
-      const name = String((header && header.name) || "").toLowerCase();
-      if (userAgent && name === "user-agent") return false;
-      // Replace a copy the page set itself rather than send two.
-      if (legacyColor && name === lowerLegacy) return false;
-      return true;
-    });
-    if (userAgent) headers.push({ name: "User-Agent", value: userAgent });
-    if (legacyColor) headers.push({ name: LEGACY_COLOR_HEADER, value: legacyColor });
+  function buildRequestHeaders(requestHeaderList, userAgent) {
+    if (!userAgent) return {};
+    const headers = (requestHeaderList || []).filter(
+      (header) => String(header?.name || "").toLowerCase() !== "user-agent"
+    );
+    headers.push({ name: "User-Agent", value: userAgent });
     return { requestHeaders: headers };
   }
 
   return {
-    LEGACY_COLOR_HEADER,
     isSupportedScheme,
     hasContainerUserAgents,
     shouldListen,

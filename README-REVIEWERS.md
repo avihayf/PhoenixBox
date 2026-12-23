@@ -1,4 +1,4 @@
-# PhoenixBox 3.1.1 — AMO source build
+# PhoenixBox 4.0.0 — AMO source build
 
 This archive contains the current source files that produced the submitted extension, including
 the unminified React/TypeScript popup, background scripts, tests, and dependency lockfile.
@@ -15,7 +15,7 @@ npm run build
 ```
 
 The extension files are generated in `dist/`, and the unsigned AMO upload is
-`web-ext-artifacts/phoenixbox-3.1.1.zip`. Compare the unpacked upload with `dist/`;
+`web-ext-artifacts/phoenixbox-4.0.0.zip`. Compare the unpacked upload with `dist/`;
 ZIP timestamps are not part of the extension's contents. No private services, environment
 variables, signing credentials, or companion JAR are needed to reproduce the Firefox build.
 

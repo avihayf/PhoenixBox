@@ -31,7 +31,7 @@ Complete installation instructions for PhoenixBox.
 
 - **Burp Suite** (Community or Professional) - For request highlighting
   - Download: [Burp Suite](https://portswigger.net/burp/communitydownload)
-- **Java 11 or higher** - For Burp extension
+- **Java 17 or higher** - For Burp extension
   - Usually included with Burp Suite
 
 ---
@@ -177,35 +177,33 @@ npm run package
 
 ### Installation
 
-1. **Download the JAR**
-   ```
-   Go to: https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v2.1.0
-   Download: PhoenixBoxHighlighter.jar (v2.1.0)
-   ```
+1. **Download** `PhoenixBoxHighlighter-3.0.0.jar` from the [3.0.0 release](https://github.com/avihayf/PhoenixBox-Highlighter/releases/tag/v3.0.0).
 
 2. **Install in Burp Suite**
    - Open Burp Suite
    - Go to **Extensions** → **Installed** → **Add**
    - Extension type: **Java**
    - Click "Select file..."
-   - Choose `PhoenixBoxHighlighter.jar`
+   - Choose `PhoenixBoxHighlighter-3.0.0.jar`
    - Click **"Next"**
 
 3. **Verify Installation**
    - Check Extensions list
-   - "PhoenixBox Highlighter v2.1.0" should appear with checkmark
+   - Confirm that **PhoenixBox – Firefox Container Proxy Integration v3.0.0** is enabled
    - Burp has a new **PhoenixBox** tab
 
 4. **Turn on the Highlighter and pair in Firefox**
+   - After upgrading from earlier major versions, pair again. Protocol 2 requires a new pairing.
    - Select the **Burp Suite** proxy preset in PhoenixBox, then turn on the **Highlighter** tile
-   - Burp asks whether to pair PhoenixBox: click **Allow**. It asks once per Firefox profile. Firefox and Burp must run on the same machine; for a LAN proxy preset, paste the manual loopback pairing string from Burp’s PhoenixBox tab into PhoenixBox
-   - Every container with an open tab now gets its own Burp listener
+   - Click **Allow** in Burp’s **PhoenixBox** tab. Run Firefox and Burp on the same machine. For a LAN proxy preset, paste a fresh pairing string beginning with `phx2:` from that tab into **Highlighter → Pair manually** in Firefox.
+   - Pairing enables listener-based highlighting. Without pairing, existing proxy rules still work and PhoenixBox sends no container headers.
 
 ### Requirements
 
 - Burp Suite Community or Professional
-- Java 11 or higher
-- PhoenixBox Firefox extension installed
+- Java 17 or higher
+- PhoenixBox 4.0.0 or later in Firefox
+- PhoenixBox – Firefox Container Proxy Integration 3.0.0 or later in Burp
 
 See [BURP_SUITE_SETUP.md](BURP_SUITE_SETUP.md) for detailed setup.
 
@@ -251,9 +249,9 @@ See [BURP_SUITE_SETUP.md](BURP_SUITE_SETUP.md) for detailed setup.
 **Problem**: Burp reports errors loading extension
 
 **Solutions**:
-1. Verify Java version: `java -version` (need 11+)
+1. Check that Burp is running on Java 17 or later
 2. Check Burp Output tab for error messages
-3. Ensure JAR file isn't corrupted (should be ~1.7MB)
+3. Verify that the downloaded file is the companion JAR
 4. Try re-downloading the JAR file
 
 ---
@@ -277,7 +275,7 @@ See [BURP_SUITE_SETUP.md](BURP_SUITE_SETUP.md) for detailed setup.
 
 **Solutions**:
 1. The **Highlighter** tile must be on; its gear should say *Connected*. If not, pair again.
-2. Verify Phoenix Highlighter v2.0.0+ is loaded in Burp and its **PhoenixBox** tab lists the container
+2. Check that **PhoenixBox – Firefox Container Proxy Integration** is enabled in Burp and that its **PhoenixBox** tab lists the container
 3. Make sure the container's traffic goes through the Burp preset (and is promoted, if you promote containers)
 4. Open the container: **Burp Listener** shows any error, e.g. a pinned address in use
 
