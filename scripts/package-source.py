@@ -7,7 +7,7 @@ import zipfile
 
 ROOT_FILES = (
     "package.json", "package-lock.json", "vite.config.mts", "tsconfig.json",
-    "eslint.config.js", ".htmlvalidate.json", ".gitignore", ".nvmrc", "README.md",
+    "eslint.config.js", ".htmlvalidate.json", ".stylelintrc", ".gitignore", ".nvmrc", "README.md",
     "README-REVIEWERS.md", "PRIVACY.md", "CHANGELOG.md", "LICENSE",
     "docs/AMO_REVIEWER_NOTES.md",
 )

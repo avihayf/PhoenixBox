@@ -14,7 +14,7 @@ class SourcePackageTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory()
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        for name in ("vite.config.mts", "tsconfig.json", "eslint.config.js", ".htmlvalidate.json",
+        for name in ("vite.config.mts", "tsconfig.json", "eslint.config.js", ".htmlvalidate.json", ".stylelintrc",
                      ".gitignore", ".nvmrc", "README.md", "README-REVIEWERS.md", "PRIVACY.md",
                      "CHANGELOG.md", "LICENSE", "docs/AMO_REVIEWER_NOTES.md",
                      "scripts/build-extension.mjs", "test/new-untracked.test.js"):
@@ -41,6 +41,7 @@ class SourcePackageTest(unittest.TestCase):
             self.assertIn("test/new-untracked.test.js", archive.namelist())
             self.assertIn("docs/AMO_REVIEWER_NOTES.md", archive.namelist())
             self.assertIn("package-lock.json", archive.namelist())
+            self.assertEqual(archive.read(".stylelintrc"), (self.root / ".stylelintrc").read_bytes())
             self.assertFalse(any("private" in name or name.endswith(".env") for name in archive.namelist()))
 
     def test_archives_are_deterministic(self):
